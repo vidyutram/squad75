@@ -1,4 +1,5 @@
 // Squad 75 — "notify" Edge Function
+// @ts-nocheck
 // Sends web push notifications. Called only by the database (new posts, test button, 9 PM / 11 PM reminders).
 import webpush from 'npm:web-push@3.6.7';
 import { createClient } from 'npm:@supabase/supabase-js@2';
