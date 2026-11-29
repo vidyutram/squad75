@@ -14,6 +14,9 @@ const sb = configured
   : null;
 
 const EMOJIS = ['🔥', '💪', '👏', '😂', '😮'];
+const MAX_VIDEO_MB = 50;
+const MAX_VIDEO_SEC = 60;
+const isVideo = (path) => /\.(mp4|mov|webm|m4v)$/i.test(path || '');
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const S = {
@@ -28,12 +31,13 @@ const S = {
   commentPost: null,            // post whose comments sheet is open
   commentDraft: '',
   settingsOpen: false,
+  push: 'unknown',              // unsupported | ios-install | denied | off | on
   postsShown: 20,
   tab: 'home',
   homeMember: null,             // member detail opened from Home
   viewDay: null,
   signed: {},                   // photo path -> { url, exp }
-  draft: { file: null, preview: null, caption: '', day: null },
+  draft: { file: null, preview: null, caption: '', isVideo: false },
   busy: false,
   pop: null,                    // checkbox key that just got ticked (for the pop animation)
   lock: { mode: 'pick', member: null, pin: '', err: '', busy: false, lobby: null },
@@ -133,12 +137,14 @@ function viewPost(p) {
   const m = member(p.member_id), img = p.image_path && S.signed[p.image_path]?.url;
   $modal.innerHTML = `
     <div class="viewer" data-close>
-      ${img ? `<img src="${esc(img)}" alt="">` : ''}
+      ${img ? (isVideo(p.image_path)
+        ? `<video src="${esc(img)}" controls autoplay playsinline></video>`
+        : `<img src="${esc(img)}" alt="">`) : ''}
       <div class="viewer-cap">${avatar(m, 'xs')}<div><b>${esc(m?.display_name)}</b><span>${dayLabel(p.day)} · ${fmtDate(p.day)}</span>
       ${p.caption ? `<p>${esc(p.caption)}</p>` : ''}
       <button class="viewer-btn" data-action="open-comments" data-id="${p.id}">${ICON.comment}${commentLabel(p.id)}</button></div></div>
     </div>`;
-  $modal.onclick = (e) => { if (!e.target.closest('[data-action]')) closeModal(); };
+  $modal.onclick = (e) => { if (!e.target.closest('[data-action], video')) closeModal(); };
 }
 
 function avatarUrl(m) {
@@ -156,6 +162,7 @@ function avatar(m, size = 'md') {
 const ICON = {
   home: '<svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg>',
   today: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="m8 12.2 2.8 2.8L16.2 9.5"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="m16 10.5 5-3v9l-5-3z"/></svg>',
   posts: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><circle cx="9" cy="10" r="1.7"/><path d="m4 17 5-4.3 4 3.3 2.8-2.3L20 17"/></svg>',
   profile: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-4 3.8-6 7.5-6s6.6 2 7.5 6"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m5.5 12.5 4.2 4.2L18.5 8"/></svg>',
@@ -164,6 +171,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   comment: '<svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.2A7.5 7.5 0 1 1 20 11.5z"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chevL: '<svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg>',
   chevR: '<svg viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></svg>',
@@ -370,6 +378,131 @@ function celebrate(day) {
 }
 
 /* ============================================================
+   Push notifications
+   ============================================================ */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64uToBytes = (str) => {
+  const b = atob((str + '='.repeat((4 - (str.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(b, (c) => c.charCodeAt(0));
+};
+const pushKey = () => { const k = S.config?.vapid_public_key; return k && !k.startsWith('PASTE') ? k : null; };
+const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* storage unavailable */ } };
+
+async function refreshPushState() {
+  try {
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      S.push = isIOS && !isStandalone() ? 'ios-install' : 'unsupported';
+    } else if (Notification.permission === 'denied') {
+      S.push = 'denied';
+    } else {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && (await reg.pushManager.getSubscription());
+      S.push = sub && Notification.permission === 'granted' ? 'on' : 'off';
+    }
+  } catch { S.push = 'unsupported'; }
+}
+
+async function saveSub(sub) {
+  const j = sub.toJSON();
+  const { error } = await sb.rpc('save_push_subscription', { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  if (error) throw error;
+}
+
+// Re-register this phone on every launch (keeps it linked to whoever is signed in)
+async function syncPush() {
+  await refreshPushState();
+  if (S.push !== 'on') return;
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg.pushManager.getSubscription();
+    if (sub) await saveSub(sub);
+  } catch (e) { console.warn('push sync failed', e); }
+}
+
+// Must run straight from a tap (iPhone requirement)
+async function enablePush() {
+  const key = pushKey();
+  if (!key) return toast("Notifications aren't set up on the server yet.", 'err');
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') {
+      await refreshPushState(); render();
+      return toast(perm === 'denied' ? 'Blocked. Allow notifications for this app in your phone settings.' : 'Notifications not turned on.');
+    }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription())
+      || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key) }));
+    await saveSub(sub);
+    S.push = 'on'; render();
+    toast('Notifications on 🔔');
+  } catch (e) {
+    toast(e.message || 'Could not turn on notifications', 'err');
+  }
+}
+
+async function disablePush(silent = false) {
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = reg && (await reg.pushManager.getSubscription());
+    if (sub) {
+      await sb.rpc('remove_push_subscription', { p_endpoint: sub.endpoint });
+      await sub.unsubscribe();
+    }
+  } catch (e) { console.warn(e); }
+  await refreshPushState();
+  if (!silent) { render(); toast('Notifications off on this device'); }
+}
+
+function pushPrompt() {
+  if (S.push !== 'off' || !pushKey() || lsGet('sq75-push-dismissed')) return '';
+  return `
+    <div class="prompt-card">
+      <span class="prompt-ico">${ICON.bell}</span>
+      <div class="prompt-text"><b>Turn on notifications</b><span>Know when the squad posts, and get yelled at before midnight.</span></div>
+      <button class="btn filled small" data-action="push-on">Turn on</button>
+      <button class="icon-btn prompt-x" data-action="push-dismiss" aria-label="Dismiss">✕</button>
+    </div>`;
+}
+
+function notifSection() {
+  let body;
+  if (!pushKey()) {
+    body = '<div class="cell"><span class="muted small">Not set up on the server yet (update-3.sql).</span></div>';
+  } else if (S.push === 'on') {
+    body = `
+      <div class="cell"><span class="grow">Notifications</span><span class="pill-on">On</span></div>
+      <button class="cell link" data-action="push-test"><span class="grow accent-text">Send me a test notification</span></button>
+      <button class="cell link" data-action="push-off"><span class="grow danger-text">Turn off on this device</span></button>`;
+  } else if (S.push === 'off') {
+    body = '<div class="cell"><span class="grow">Notifications are off</span><button class="btn filled small" data-action="push-on">Turn on</button></div>';
+  } else if (S.push === 'denied') {
+    body = `<div class="cell"><span class="muted small">Blocked for this app. ${isIOS ? 'iPhone: Settings → Notifications → Squad 75 → Allow.' : 'Android: long-press the app icon → App info → Notifications → Allow.'} Then reopen the app.</span></div>`;
+  } else if (S.push === 'ios-install') {
+    body = '<div class="cell"><span class="muted small">On iPhone, notifications only work in the Home Screen app: Safari → Share → Add to Home Screen, then open it from the icon.</span></div>';
+  } else {
+    body = '<div class="cell"><span class="muted small">This browser doesn\'t support notifications.</span></div>';
+  }
+  return `
+    <section class="sgroup">
+      <div class="group-label">Notifications</div>
+      <div class="group">${body}</div>
+      <p class="group-foot">You'll get one when someone posts, plus reminders at 9 PM and 11 PM if your rules aren't done.</p>
+    </section>`;
+}
+
+function applyTabFromUrl(url) {
+  try {
+    const t = new URL(url, location.href).searchParams.get('tab');
+    if (TABS.some(([id]) => id === t)) {
+      S.tab = t; S.homeMember = null; S.settingsOpen = false;
+      if (t === 'today') S.viewDay = today();
+    }
+  } catch { /* ignore */ }
+}
+
+/* ============================================================
    Boot + lock screen
    ============================================================ */
 async function boot() {
@@ -397,8 +530,11 @@ async function boot() {
 async function enterApp() {
   await loadAll();
   S.viewDay = today();
+  applyTabFromUrl(location.href);
+  if (location.search) history.replaceState(null, '', location.pathname);
   subscribe();
   render();
+  syncPush().then(() => scheduleRender());
 }
 
 function renderNotConfigured() {
@@ -575,6 +711,7 @@ function viewHome() {
       <div class="hero-foot"><span>${fmtDate(S.config.start_date, { day: 'numeric', month: 'short' })}</span><span>${Math.max(0, L - elapsed)} days left</span><span>${fmtDate(lastDay(), { day: 'numeric', month: 'short' })}</span></div>
       ${doneToday.length === S.members.length && S.members.length > 1 ? '<div class="hero-sweep">Clean sweep today. Everyone finished.</div>' : ''}
     </section>
+    ${pushPrompt()}
 
     <div class="group-label">Standings · today</div>
     <div class="group">
@@ -602,8 +739,12 @@ function viewHome() {
 
 function postThumb(p, withName = false) {
   const img = p.image_path && S.signed[p.image_path]?.url, m = member(p.member_id);
+  const media = !img ? `<span>${esc((p.caption || '').slice(0, 70))}</span>`
+    : isVideo(p.image_path)
+      ? `<video src="${esc(img)}#t=0.1" muted playsinline preload="metadata"></video><i class="play-badge">${ICON.video}</i>`
+      : `<img src="${esc(img)}" alt="" loading="lazy">`;
   return `<button class="thumb ${img ? '' : 'text'}" data-action="view-post" data-id="${p.id}">
-    ${img ? `<img src="${esc(img)}" alt="" loading="lazy">` : `<span>${esc((p.caption || '').slice(0, 70))}</span>`}
+    ${media}
     ${withName ? `<i class="thumb-name">${avatar(m, 'xs')}${esc(firstName(m))}</i>` : ''}
   </button>`;
 }
@@ -707,7 +848,7 @@ function viewToday() {
       </div>
     </div>
 
-    <div class="group-label row-label">Posts from ${d === t ? 'today' : d === y ? 'yesterday' : 'this day'}${canEdit(S.meId, d) ? '<button class="link-btn" data-action="compose">Add</button>' : ''}</div>
+    <div class="group-label row-label">Posts from ${d === t ? 'today' : d === y ? 'yesterday' : 'this day'}${d === t ? '<button class="link-btn" data-action="compose">Add</button>' : ''}</div>
     ${dayPosts.length
       ? `<div class="hscroll">${dayPosts.map((p) => postThumb(p, true)).join('')}</div>`
       : '<div class="group"><div class="cell"><span class="muted">Nothing posted.</span></div></div>'}`;
@@ -737,7 +878,9 @@ function viewPosts() {
           <div class="cell-main"><b>${esc(m?.display_name || 'Someone')}</b><span>${ago(p.created_at)} ago</span></div>
           ${p.member_id === S.meId ? `<button class="icon-btn" data-action="del-post" data-id="${p.id}" aria-label="Delete post">${ICON.trash}</button>` : ''}
         </header>
-        ${img ? `<button class="post-img" data-action="view-post" data-id="${p.id}"><img loading="lazy" src="${esc(img)}" alt=""></button>` : ''}
+        ${img ? (isVideo(p.image_path)
+          ? `<div class="post-img video"><video src="${esc(img)}#t=0.1" controls playsinline preload="metadata"></video></div>`
+          : `<button class="post-img" data-action="view-post" data-id="${p.id}"><img loading="lazy" src="${esc(img)}" alt=""></button>`) : ''}
         ${p.caption ? `<p class="caption ${img ? '' : 'big'}">${esc(p.caption)}</p>` : ''}
         <div class="reacts">
           ${EMOJIS.map((e) => {
@@ -756,7 +899,12 @@ function viewPosts() {
 }
 
 function renderComposer() {
-  const t = today(), y = addDays(t, -1), D = S.draft;
+  const D = S.draft;
+  const preview = !D.preview ? `
+      <div class="media-empty">${ICON.camera}<span>Add a photo or video</span><small>Optional · videos up to ${MAX_VIDEO_SEC}s</small></div>`
+    : D.isVideo
+      ? `<video src="${D.preview}" controls playsinline muted></video><button class="media-clear" data-action="clear-media" aria-label="Remove">✕</button>`
+      : `<img src="${D.preview}" alt=""><button class="media-clear" data-action="clear-media" aria-label="Remove">✕</button>`;
   $modal.innerHTML = `
     <div class="backdrop" data-action="close-modal" data-self>
       <div class="sheet tall" role="dialog" aria-modal="true">
@@ -764,20 +912,31 @@ function renderComposer() {
         <div class="sheet-head">
           <button class="link-btn" data-action="close-modal">Cancel</button>
           <b>New post</b>
-          <button class="link-btn strong" data-action="post" ${S.busy ? 'disabled' : ''}>${S.busy ? 'Posting…' : 'Post'}</button>
+          <button class="link-btn strong" data-action="post" ${S.busy ? 'disabled' : ''}>${S.busy ? (D.isVideo ? 'Uploading…' : 'Posting…') : 'Post'}</button>
         </div>
-        <div class="segmented">
-          <button class="${D.day === t ? 'on' : ''}" data-action="draft-day" data-day="${t}">Today</button>
-          <button class="${D.day === y ? 'on' : ''}" data-action="draft-day" data-day="${y}">Yesterday</button>
+        <div class="media-pick ${D.preview ? 'has' : ''}">${preview}</div>
+        <div class="media-btns">
+          <label class="btn tinted small">${ICON.camera}<span>Photo</span>
+            <input type="file" accept="image/*" capture="environment" data-change="pick-media" hidden></label>
+          <label class="btn tinted small">${ICON.video}<span>Video</span>
+            <input type="file" accept="video/*" capture="environment" data-change="pick-media" hidden></label>
+          <label class="btn tinted small">${ICON.posts}<span>Library</span>
+            <input type="file" accept="image/*,video/*" data-change="pick-media" hidden></label>
         </div>
-        <label class="photo-pick ${D.preview ? 'has' : ''}">
-          ${D.preview ? `<img src="${D.preview}" alt="">` : `${ICON.camera}<span>Add a photo</span><small>Optional</small>`}
-          <input type="file" accept="image/*" data-change="pick-photo" hidden>
-        </label>
         <textarea data-input="caption" maxlength="500" rows="3" placeholder="What did you do today?">${esc(D.caption)}</textarea>
       </div>
     </div>`;
   $modal.onclick = null;
+}
+
+function videoDuration(file) {
+  return new Promise((resolve) => {
+    const v = document.createElement('video');
+    v.preload = 'metadata';
+    v.onloadedmetadata = () => { resolve(v.duration); URL.revokeObjectURL(v.src); };
+    v.onerror = () => resolve(0);
+    v.src = URL.createObjectURL(file);
+  });
 }
 
 /* ---------- PROFILE ---------- */
@@ -820,6 +979,8 @@ function viewSettings() {
         </label>
       </div>
     </section>
+
+    ${notifSection()}
 
     <form class="sgroup" data-submit="profile">
       <div class="group-label">Username</div>
@@ -928,7 +1089,7 @@ function renderComments() {
         <div class="grabber"></div>
         <div class="sheet-head"><span class="sheet-spacer"></span><b>Comments</b><button class="link-btn strong" data-action="close-modal">Done</button></div>
         <div class="c-post">
-          ${img ? `<img src="${esc(img)}" alt="">` : ''}
+          ${img ? (isVideo(p.image_path) ? `<video src="${esc(img)}#t=0.1" muted playsinline preload="metadata"></video>` : `<img src="${esc(img)}" alt="">`) : ''}
           <div><b>${esc(firstName(m))}</b><span>${dayLabel(p.day)}</span>${p.caption ? `<p>${esc(p.caption)}</p>` : ''}</div>
         </div>
         <div class="c-list">${commentListHtml(p.id)}</div>
@@ -958,6 +1119,13 @@ const actions = {
     S.tab = el.dataset.tab; S.homeMember = null; S.settingsOpen = false;
     if (S.tab === 'today') S.viewDay = S.viewDay || today();
     render(); window.scrollTo(0, 0);
+  },
+  'push-on': () => enablePush(),
+  'push-off': () => disablePush(),
+  'push-dismiss': () => { lsSet('sq75-push-dismissed', '1'); render(); },
+  async 'push-test'() {
+    const { error } = await sb.rpc('send_test_push');
+    toast(error ? error.message : 'Test sent. It should arrive in a few seconds.', error ? 'err' : '');
   },
   'open-settings': () => { S.settingsOpen = true; render(); window.scrollTo(0, 0); },
   'close-settings': () => { S.settingsOpen = false; render(); window.scrollTo(0, 0); },
@@ -1008,20 +1176,28 @@ const actions = {
     }
   },
 
-  compose: () => {
-    S.draft.day = canEdit(S.meId, S.viewDay) && S.tab === 'today' ? S.viewDay : today();
+  compose: () => renderComposer(),
+  'clear-media': () => {
+    if (S.draft.preview) URL.revokeObjectURL(S.draft.preview);
+    S.draft.file = null; S.draft.preview = null; S.draft.isVideo = false;
     renderComposer();
   },
   'close-modal': () => closeModal(),
-  'draft-day': (el) => { S.draft.day = el.dataset.day; renderComposer(); },
 
   async post() {
-    const { file, caption, day } = S.draft;
+    const { file, caption, isVideo: vid } = S.draft;
+    const day = today();
     if (!file && !caption.trim()) return toast('Add a photo or write something first.');
     S.busy = true; renderComposer();
     try {
       let image_path = null;
-      if (file) {
+      if (file && vid) {
+        const type = file.type || 'video/mp4';
+        const ext = { 'video/quicktime': 'mov', 'video/webm': 'webm', 'video/mp4': 'mp4' }[type] || 'mp4';
+        image_path = `${S.meId}/${crypto.randomUUID()}.${ext}`;
+        const up = await sb.storage.from('photos').upload(image_path, file, { contentType: type });
+        if (up.error) throw up.error;
+      } else if (file) {
         const blob = await compress(file);
         image_path = `${S.meId}/${crypto.randomUUID()}.jpg`;
         const up = await sb.storage.from('photos').upload(image_path, blob, { contentType: 'image/jpeg' });
@@ -1030,7 +1206,7 @@ const actions = {
       const { error } = await sb.from('posts').insert({ member_id: S.meId, day, caption: caption.trim() || null, image_path });
       if (error) throw error;
       if (S.draft.preview) URL.revokeObjectURL(S.draft.preview);
-      S.draft = { file: null, preview: null, caption: '', day: null };
+      S.draft = { file: null, preview: null, caption: '', isVideo: false };
       S.busy = false;
       closeModal();
       await loadPosts();
@@ -1096,6 +1272,7 @@ const actions = {
 
   async signout() {
     if (!(await confirmSheet('Sign out on this device?', "You'll need your PIN to get back in.", 'Sign out', true))) return;
+    await disablePush(true);
     await sb.rpc('unlink_device');
     if (S.channel) { sb.removeChannel(S.channel); S.channel = null; }
     S.meId = null; S.tab = 'home'; S.lock = { ...S.lock, mode: 'pick', member: null, pin: '', err: '' };
@@ -1168,11 +1345,18 @@ const changes = {
     const v = el.value > today() ? today() : el.value < minDay() ? minDay() : el.value;
     S.viewDay = v; render();
   },
-  'pick-photo'(el) {
+  async 'pick-media'(el) {
     const file = el.files?.[0];
+    el.value = '';
     if (!file) return;
+    const vid = file.type.startsWith('video/') || /\.(mov|mp4|webm|m4v)$/i.test(file.name);
+    if (vid) {
+      if (file.size > MAX_VIDEO_MB * 1024 * 1024) return toast(`Video is too big (max ${MAX_VIDEO_MB} MB). Try a shorter clip.`, 'err');
+      const secs = await videoDuration(file);
+      if (secs > MAX_VIDEO_SEC + 0.5) return toast(`Keep videos under ${MAX_VIDEO_SEC} seconds.`, 'err');
+    }
     if (S.draft.preview) URL.revokeObjectURL(S.draft.preview);
-    S.draft.file = file; S.draft.preview = URL.createObjectURL(file);
+    S.draft.file = file; S.draft.isVideo = vid; S.draft.preview = URL.createObjectURL(file);
     renderComposer();
   },
   async avatar(el) {
@@ -1231,6 +1415,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && S.meId) {
     if (lastDayKey && lastDayKey !== today()) S.viewDay = today();
     scheduleReload();
+    refreshPushState().then(() => scheduleRender());
   }
   lastDayKey = S.config ? today() : null;
 });
@@ -1241,8 +1426,13 @@ setInterval(() => {
   lastDayKey = t;
 }, 60_000);
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type !== 'open' || !S.meId) return;
+    applyTabFromUrl(e.data.url);
+    closeModal(); scheduleReload(); render(); window.scrollTo(0, 0);
+  });
 }
 
 boot();
