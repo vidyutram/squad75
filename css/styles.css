@@ -489,3 +489,18 @@ label.cell.link { cursor: pointer; }
 .prompt-x { width: 28px; height: 28px; font-size: 12px; position: absolute; top: 4px; right: 4px; }
 .prompt-card .btn { margin-right: 18px; }
 .pill-on { background: var(--blue); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; }
+/* ============================================================
+   Update 4: fit 4+ people on the Today board
+   ============================================================ */
+.board:has(.thead .col:nth-child(4)) .tcells { gap: 4px; }
+.board:has(.thead .col:nth-child(4)) .col,
+.board:has(.thead .col:nth-child(4)) .chk,
+.board:has(.thead .col:nth-child(4)) .chk-gap,
+.board:has(.thead .col:nth-child(4)) .tot { width: 38px; }
+.board:has(.thead .col:nth-child(4)) .chk { height: 40px; }
+.board:has(.thead .col:nth-child(4)) .chk.mine::before { inset: 5px; }
+.board:has(.thead .col:nth-child(4)) .chk.other::before { inset: 9px; }
+.board:has(.thead .col:nth-child(4)) .thead,
+.board:has(.thead .col:nth-child(4)) .trow { padding-left: 14px; padding-right: 10px; gap: 8px; }
+.board:has(.thead .col:nth-child(4)) .tname { font-size: 15px; }
+.board:has(.thead .col:nth-child(4)) .col i { font-size: 10px; max-width: 40px; }
