@@ -1,6 +1,6 @@
 // Network-first for the app's own files (so updates show up right away),
 // falling back to cache when offline. Supabase requests are never cached.
-const CACHE = 'squad75-v5';
+const CACHE = 'squad75-v6';
 const SHELL = ['./', './index.html', './css/styles.css', './js/app.js', './js/config.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
 const CDN = ['cdn.jsdelivr.net', 'esm.sh', 'fonts.googleapis.com', 'fonts.gstatic.com'];

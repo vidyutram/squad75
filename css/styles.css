@@ -489,6 +489,42 @@ label.cell.link { cursor: pointer; }
 .prompt-x { width: 28px; height: 28px; font-size: 12px; position: absolute; top: 4px; right: 4px; }
 .prompt-card .btn { margin-right: 18px; }
 .pill-on { background: var(--blue); color: #fff; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 99px; }
+
+/* ============================================================
+   Update 5: weight tracking
+   ============================================================ */
+.cell.weigh { gap: 10px; }
+.cell.weigh input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-family: var(--font-display); font-size: 26px; font-weight: 800; letter-spacing: -0.03em; color: var(--ink); padding: 4px 0; font-variant-numeric: tabular-nums; }
+.cell.weigh input::placeholder { color: #CFC8BB; }
+.cell.weigh b { font-family: var(--font-display); font-size: 22px; font-weight: 800; letter-spacing: -0.03em; }
+.cell.weigh .unit { color: var(--muted); font-weight: 600; }
+.tiles.three { grid-template-columns: repeat(3, 1fr); }
+.tiles.three .tile b { font-size: 24px; }
+.wchart-wrap { margin-top: 10px; }
+.wreadout { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 6px; min-height: 26px; }
+.wreadout b { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.wreadout span { color: var(--muted); font-size: 13px; font-weight: 500; }
+.wchart { width: 100%; height: auto; display: block; touch-action: pan-y; overflow: visible; }
+.wgrid { stroke: var(--hair); stroke-width: 1; }
+.wtick { fill: var(--muted); font-size: 10.5px; font-weight: 500; stroke: none; font-variant-numeric: tabular-nums; }
+.wline { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.wdot { fill: var(--blue); stroke: var(--paper); stroke-width: 2; }
+.wdot.last { stroke-width: 2.5; }
+.wcross { stroke: var(--ink); stroke-width: 1; stroke-dasharray: 3 3; opacity: .45; }
+.wfocus { fill: var(--paper); stroke: var(--blue); stroke-width: 3; }
+.wtable { margin-top: 12px; border-top: 1px solid var(--hair); padding-top: 10px; }
+.wtable summary { cursor: pointer; color: var(--blue); font-size: 14px; font-weight: 600; list-style: none; }
+.wtable summary::-webkit-details-marker { display: none; }
+.wtable table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wtable th { text-align: left; color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; padding: 6px 0; }
+.wtable td { padding: 7px 0; border-top: 1px solid var(--hair); }
+.wtable th:not(:first-child), .wtable td:not(:first-child) { text-align: right; }
+/* iOS-style switch */
+.switch { -webkit-appearance: none; appearance: none; width: 51px; height: 31px; border-radius: 99px; background: #E3DCCF; position: relative; cursor: pointer; transition: background .2s; flex: none; margin: 0; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,.18); transition: transform .22s cubic-bezier(.3,.7,.4,1); }
+.switch:checked { background: var(--blue); }
+.switch:checked::after { transform: translateX(20px); }
+
 /* ============================================================
    Update 4: fit 4+ people on the Today board
    ============================================================ */
@@ -504,3 +540,4 @@ label.cell.link { cursor: pointer; }
 .board:has(.thead .col:nth-child(4)) .trow { padding-left: 14px; padding-right: 10px; gap: 8px; }
 .board:has(.thead .col:nth-child(4)) .tname { font-size: 15px; }
 .board:has(.thead .col:nth-child(4)) .col i { font-size: 10px; max-width: 40px; }
+.whit, .wchart path[fill^="url"] { stroke: none; }

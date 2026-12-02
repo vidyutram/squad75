@@ -28,6 +28,7 @@ const S = {
   posts: [],
   reactions: [],
   comments: [],
+  weights: [],                  // { member_id, day, kg } (others only if they share)
   commentPost: null,            // post whose comments sheet is open
   commentDraft: '',
   settingsOpen: false,
@@ -171,6 +172,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
   comment: '<svg viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.2A7.5 7.5 0 1 1 20 11.5z"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>',
+  scale: '<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="4.5"/><path d="M8 9.5a5.5 5.5 0 0 1 8 0l-2.2 2.2a2.5 2.5 0 0 0-3.6 0z"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   chevL: '<svg viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></svg>',
@@ -255,7 +257,7 @@ async function fetchAll(build) {
 async function loadAll() {
   const [cfg, mem, rules] = await Promise.all([
     sb.from('app_config').select('*').eq('id', 1).single(),
-    sb.from('members').select('id,username,display_name,avatar_path,created_at').order('created_at'),
+    sb.from('members').select('id,username,display_name,avatar_path,created_at,share_weight').order('created_at'),
     sb.from('rules').select('*').order('position'),
   ]);
   for (const r of [cfg, mem, rules]) if (r.error) throw r.error;
@@ -263,6 +265,8 @@ async function loadAll() {
 
   const rows = await fetchAll(() => sb.from('checkins').select('member_id,day,rule_id').gte('day', minDay()).order('day'));
   S.checkins = new Set(rows.map((c) => key(c.member_id, c.day, c.rule_id)));
+  S.weights = (await fetchAll(() => sb.from('weights').select('member_id,day,kg').order('day')))
+    .map((w) => ({ ...w, kg: Number(w.kg) }));
   await loadPosts();
 }
 
@@ -783,11 +787,154 @@ function statsBlock(id) {
     </div>
     <p class="group-foot">Tap a day to open its checklist.</p>
 
+    ${weightBlock(id)}
+
     <div class="group-label">Posts · ${photos.length}</div>
     ${photos.length
       ? `<div class="photo-grid">${photos.map((p) => postThumb(p)).join('')}</div>`
       : '<div class="group"><div class="cell"><span class="muted">No posts yet.</span></div></div>'}`;
 }
+
+/* ---------- WEIGHT ---------- */
+const weightsOf = (id) => S.weights.filter((w) => w.member_id === id).sort((a, b) => a.day.localeCompare(b.day));
+const fmtKg = (n) => `${Number(n).toFixed(1)}`;
+const fmtDelta = (n) => (Math.abs(n) < 0.05 ? '±0.0' : `${n > 0 ? '+' : '−'}${Math.abs(n).toFixed(1)}`);
+
+// Today tab: weigh-in card for the day being viewed
+function weightCard(d) {
+  const mine = weightsOf(S.meId);
+  const entry = mine.find((w) => w.day === d);
+  const before = mine.filter((w) => w.day < d);
+  const prev = before[before.length - 1];
+  const first = mine[0];
+  const editable = canEdit(S.meId, d);
+  if (!editable && !entry) return '';
+  const notes = [];
+  if (entry && prev) notes.push(`${fmtDelta(entry.kg - prev.kg)} kg since ${relDay(prev.day).toLowerCase() === 'yesterday' ? 'yesterday' : fmtDate(prev.day, { day: 'numeric', month: 'short' })}`);
+  if (entry && first && first.day < d) notes.push(`${fmtDelta(entry.kg - first.kg)} kg since you started`);
+  const note = notes.join(' · ') || (entry ? 'First weigh-in logged. Keep going daily to see your trend.' : 'Weigh yourself at the same time each morning for a clean trend.');
+  return `
+    <div class="group-label row-label">Weight<button class="link-btn" data-action="tab" data-tab="profile">See graph</button></div>
+    ${editable ? `
+    <form class="group" data-submit="weight">
+      <div class="cell weigh">
+        <span class="prompt-ico">${ICON.scale}</span>
+        <input name="kg" type="number" inputmode="decimal" step="0.1" min="20" max="400" required
+          value="${entry ? fmtKg(entry.kg) : ''}" placeholder="${prev ? fmtKg(prev.kg) : '0.0'}" aria-label="Weight in kg">
+        <span class="unit">kg</span>
+        <button class="btn ${entry ? 'tinted' : 'filled'} small">${entry ? 'Update' : 'Save'}</button>
+      </div>
+    </form>` : `
+    <div class="group"><div class="cell weigh"><span class="prompt-ico">${ICON.scale}</span><b class="grow">${fmtKg(entry.kg)} kg</b></div></div>`}
+    <p class="group-foot">${esc(note)}</p>`;
+}
+
+// Profile / member page: line chart of every weigh-in
+function weightBlock(id) {
+  const ws = weightsOf(id);
+  const isMe = id === S.meId;
+  const m = member(id);
+  if (!isMe && (!m?.share_weight || !ws.length)) return '';
+  const vis = isMe ? `<p class="group-foot">${m?.share_weight ? 'Your squad can see this.' : 'Only you can see this.'} Change it in ⚙️ Settings.</p>` : '';
+  if (!ws.length) {
+    return `<div class="group-label">Weight</div>
+      <div class="group"><div class="cell"><span class="muted small">No weigh-ins yet. Log one on the Today tab.</span></div></div>${vis}`;
+  }
+  const first = ws[0], last = ws[ws.length - 1];
+  const lo = Math.min(...ws.map((w) => w.kg)), hi = Math.max(...ws.map((w) => w.kg));
+  return `
+    <div class="group-label">Weight</div>
+    <div class="tiles three">
+      <div class="tile"><b>${fmtKg(first.kg)}</b><span>Start · kg</span></div>
+      <div class="tile"><b>${fmtKg(last.kg)}</b><span>Now · kg</span></div>
+      <div class="tile accent"><b>${fmtDelta(last.kg - first.kg)}</b><span>Change · kg</span></div>
+    </div>
+    <div class="group pad wchart-wrap">
+      ${weightChart(ws)}
+      <details class="wtable">
+        <summary>All weigh-ins (${ws.length}) · low ${fmtKg(lo)} · high ${fmtKg(hi)}</summary>
+        <table><thead><tr><th>Day</th><th>kg</th><th>Change</th></tr></thead><tbody>
+          ${ws.slice().reverse().map((w, i, arr) => {
+            const prev = arr[i + 1];
+            return `<tr><td>${fmtDate(w.day, { day: 'numeric', month: 'short' })}</td><td>${fmtKg(w.kg)}</td><td>${prev ? fmtDelta(w.kg - prev.kg) : '—'}</td></tr>`;
+          }).join('')}
+        </tbody></table>
+      </details>
+    </div>
+    ${vis}`;
+}
+
+function weightChart(ws) {
+  const W = 340, H = 190, L = 38, R = 14, T = 16, B = 28;
+  const first = ws[0].day, last = ws[ws.length - 1].day;
+  const span = Math.max(1, diffDays(last, first));
+  let lo = Math.min(...ws.map((w) => w.kg)), hi = Math.max(...ws.map((w) => w.kg));
+  const pad = Math.max(0.3, (hi - lo) * 0.12);
+  lo -= pad; hi += pad;
+  const step = [0.2, 0.5, 1, 2, 5, 10].find((v) => v >= (hi - lo) / 4) || 10;
+  lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
+  const x = (d) => (ws.length === 1 ? L + (W - L - R) / 2 : L + (diffDays(d, first) / span) * (W - L - R));
+  const y = (kg) => T + (1 - (kg - lo) / (hi - lo)) * (H - T - B);
+  const ticks = [];
+  for (let t = lo; t <= hi + 1e-9; t += step) ticks.push(Math.round(t * 10) / 10);
+  const pts = ws.map((w) => [x(w.day), y(w.kg)]);
+  const line = pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)} ${py.toFixed(1)}`).join(' ');
+  const area = `${line} L${pts[pts.length - 1][0].toFixed(1)} ${H - B} L${pts[0][0].toFixed(1)} ${H - B} Z`;
+  const lastW = ws[ws.length - 1];
+  const xLabels = ws.length === 1 ? [first] : [first, ...(span >= 4 ? [addDays(first, Math.round(span / 2))] : []), last];
+  const data = esc(JSON.stringify(ws.map((w) => [w.day, w.kg])));
+  return `
+    <div class="wreadout"><b data-wr-val>${fmtKg(lastW.kg)} kg</b><span data-wr-day>${relDay(lastW.day)}</span></div>
+    <svg class="wchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Weight from ${fmtKg(ws[0].kg)} to ${fmtKg(lastW.kg)} kg"
+      data-points="${data}" data-geo="${[L, R, T, B, W, H, lo, hi, span].join(',')}" data-first="${first}">
+      <defs><linearGradient id="wfill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2448E0" stop-opacity=".18"/><stop offset="1" stop-color="#2448E0" stop-opacity="0"/>
+      </linearGradient></defs>
+      ${ticks.map((t) => `<line class="wgrid" x1="${L}" x2="${W - R}" y1="${y(t).toFixed(1)}" y2="${y(t).toFixed(1)}"/>
+        <text class="wtick" x="${L - 8}" y="${y(t).toFixed(1)}" text-anchor="end" dominant-baseline="central">${t.toFixed(step < 1 ? 1 : 0)}</text>`).join('')}
+      ${xLabels.map((d, i) => `<text class="wtick" x="${x(d).toFixed(1)}" y="${H - 8}" text-anchor="${ws.length === 1 ? 'middle' : i === 0 ? 'start' : i === xLabels.length - 1 ? 'end' : 'middle'}">${fmtDate(d, { day: 'numeric', month: 'short' })}</text>`).join('')}
+      ${ws.length > 1 ? `<path d="${area}" fill="url(#wfill)" stroke="none"/><path class="wline" d="${line}"/>` : ''}
+      ${pts.map(([px, py], i) => `<circle class="wdot ${i === pts.length - 1 ? 'last' : ''}" cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${i === pts.length - 1 ? 5 : 3.5}"/>`).join('')}
+      <line class="wcross" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/>
+      <circle class="wfocus" r="6" cx="0" cy="0" style="display:none"/>
+      <rect class="whit" x="${L - 10}" y="0" width="${W - L - R + 20}" height="${H}" fill="transparent"/>
+    </svg>`;
+}
+
+// Crosshair + readout: snaps to the nearest weigh-in under the finger / pointer
+function wchartMove(e) {
+  const svg = e.target.closest?.('.wchart');
+  if (!svg) return;
+  const ws = JSON.parse(svg.dataset.points);
+  const [L, R, T, B, W, H, lo, hi, span] = svg.dataset.geo.split(',').map(Number);
+  const first = svg.dataset.first;
+  const box = svg.getBoundingClientRect();
+  const px = ((e.clientX - box.left) / box.width) * W;
+  const xs = ws.map(([d]) => (ws.length === 1 ? L + (W - L - R) / 2 : L + (diffDays(d, first) / span) * (W - L - R)));
+  let i = 0; xs.forEach((v, k) => { if (Math.abs(v - px) < Math.abs(xs[i] - px)) i = k; });
+  const [day, kg] = ws[i];
+  const cy = T + (1 - (kg - lo) / (hi - lo)) * (H - T - B);
+  const cross = svg.querySelector('.wcross'), focus = svg.querySelector('.wfocus');
+  cross.setAttribute('x1', xs[i]); cross.setAttribute('x2', xs[i]); cross.style.display = '';
+  focus.setAttribute('cx', xs[i]); focus.setAttribute('cy', cy); focus.style.display = '';
+  const wrap = svg.parentElement;
+  const prev = ws[i - 1];
+  wrap.querySelector('[data-wr-val]').textContent = `${fmtKg(kg)} kg`;
+  wrap.querySelector('[data-wr-day]').textContent = `${relDay(day)}${prev ? ` · ${fmtDelta(kg - prev[1])} vs previous` : ''}`;
+}
+function wchartLeave(e) {
+  const svg = e.target.closest?.('.wchart');
+  if (!svg) return;
+  svg.querySelector('.wcross').style.display = 'none';
+  svg.querySelector('.wfocus').style.display = 'none';
+  const ws = JSON.parse(svg.dataset.points), [day, kg] = ws[ws.length - 1];
+  svg.parentElement.querySelector('[data-wr-val]').textContent = `${fmtKg(kg)} kg`;
+  svg.parentElement.querySelector('[data-wr-day]').textContent = relDay(day);
+}
+document.addEventListener('pointermove', wchartMove);
+document.addEventListener('pointerdown', wchartMove);
+document.addEventListener('pointerleave', wchartLeave, true);
+document.addEventListener('pointercancel', wchartLeave, true);
 
 /* ---------- TODAY ---------- */
 function viewToday() {
@@ -847,6 +994,8 @@ function viewToday() {
         }).join('')}</div>
       </div>
     </div>
+
+    ${weightCard(d)}
 
     <div class="group-label row-label">Posts from ${d === t ? 'today' : d === y ? 'yesterday' : 'this day'}${d === t ? '<button class="link-btn" data-action="compose">Add</button>' : ''}</div>
     ${dayPosts.length
@@ -981,6 +1130,15 @@ function viewSettings() {
     </section>
 
     ${notifSection()}
+
+    <section class="sgroup">
+      <div class="group-label">Weight</div>
+      <div class="group">
+        <label class="cell"><span class="grow">Share my weight with the squad</span>
+          <input type="checkbox" class="switch" data-change="share-weight" ${me.share_weight ? 'checked' : ''}></label>
+      </div>
+      <p class="group-foot">Off: only you see your weigh-ins and graph. On: everyone can see them on your profile.</p>
+    </section>
 
     <form class="sgroup" data-submit="profile">
       <div class="group-label">Username</div>
@@ -1300,6 +1458,17 @@ const actions = {
 
 const submits = {
   join: submitJoin,
+  async weight(form) {
+    const kg = Math.round(parseFloat(String(new FormData(form).get('kg')).replace(',', '.')) * 10) / 10;
+    if (!(kg >= 20 && kg <= 400)) return toast('Enter your weight in kg (20–400).', 'err');
+    const day = S.viewDay;
+    if (!canEdit(S.meId, day)) return toast('Only today and yesterday can be changed.', 'err');
+    const { error } = await sb.from('weights').upsert({ member_id: S.meId, day, kg }, { onConflict: 'member_id,day' });
+    if (error) return toast(error.message, 'err');
+    S.weights = S.weights.filter((w) => !(w.member_id === S.meId && w.day === day)).concat([{ member_id: S.meId, day, kg }]);
+    document.activeElement?.blur?.();
+    haptic(10); render(); toast(`${fmtKg(kg)} kg saved`);
+  },
   async comment(form) {
     const body = S.commentDraft.trim();
     if (!body || S.busy || !S.commentPost) return;
@@ -1358,6 +1527,13 @@ const changes = {
     if (S.draft.preview) URL.revokeObjectURL(S.draft.preview);
     S.draft.file = file; S.draft.isVideo = vid; S.draft.preview = URL.createObjectURL(file);
     renderComposer();
+  },
+  async 'share-weight'(el) {
+    const on = el.checked;
+    const { error } = await sb.from('members').update({ share_weight: on }).eq('id', S.meId);
+    if (error) { el.checked = !on; return toast(error.message, 'err'); }
+    member(S.meId).share_weight = on;
+    toast(on ? 'Your squad can now see your weight' : 'Your weight is private');
   },
   async avatar(el) {
     const file = el.files?.[0];
